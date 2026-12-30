@@ -11,9 +11,7 @@ const pool = mysql.createPool({
   connectionLimit: 10,
   queueLimit: 0,
   multipleStatements: true,
-  ssl: {
-    rejectUnauthorized: false, // Aiven uses self-signed certs; set to true + provide CA cert for production
-  },
+  ...(env.DB_HOST !== '127.0.0.1' && env.DB_HOST !== 'localhost' ? { ssl: { rejectUnauthorized: false } } : {}),
 });
 
 async function testConnection() {

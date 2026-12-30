@@ -12,7 +12,7 @@ async function initDatabase() {
       user: env.DB_USER,
       password: env.DB_PASSWORD,
       multipleStatements: true,
-      ssl: { rejectUnauthorized: false },
+      ...(env.DB_HOST !== '127.0.0.1' && env.DB_HOST !== 'localhost' ? { ssl: { rejectUnauthorized: false } } : {}),
     });
 
     const schemaPath = path.join(__dirname, 'schema.sql');
