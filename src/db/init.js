@@ -55,6 +55,20 @@ async function initDatabase() {
       }
     }
 
+    // Ensure lines.location_id is nullable (old schema had it NOT NULL; branch_id is the real FK now)
+    const [linesColumns] = await conn.query('SHOW COLUMNS FROM `lines` LIKE ?', ['location_id']);
+    if (linesColumns.length > 0 && linesColumns[0].Null === 'NO') {
+      await conn.query('ALTER TABLE `lines` MODIFY COLUMN location_id CHAR(36) NULL');
+    }
+
+    // Ensure lines has branch_id column
+    const [linesBranchCol] = await conn.query(
+      "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lines' AND COLUMN_NAME = 'branch_id'"
+    );
+    if (linesBranchCol.length === 0) {
+      await conn.query('ALTER TABLE `lines` ADD COLUMN branch_id CHAR(36) NULL');
+    }
+
     console.log('[INIT-DB] Database created and schema applied successfully.');
     return true;
   } catch (err) {
