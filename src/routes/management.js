@@ -19,6 +19,19 @@ function newId() {
 router.get('/projects', async (req, res, next) => {
   try {
     const { status } = req.query;
+    const conditions = [];
+    const params = [];
+
+    // hub_manager only sees projects that have at least one scope in their hub
+    if (req.user.role === 'hub_manager' && req.user.hubId) {
+      conditions.push(`p.id IN (SELECT DISTINCT project_id FROM scopes WHERE hub_id = ?)`);
+      params.push(req.user.hubId);
+    }
+    if (status) {
+      conditions.push('p.status = ?');
+      params.push(status);
+    }
+
     let sql = `
       SELECT p.id, p.code, p.name, p.description, p.status,
              p.start_date AS startDate, p.end_date AS endDate,
@@ -28,11 +41,7 @@ router.get('/projects', async (req, res, next) => {
       FROM projects p
       LEFT JOIN users u ON p.created_by = u.id
     `;
-    const params = [];
-    if (status) {
-      sql += ' WHERE p.status = ?';
-      params.push(status);
-    }
+    if (conditions.length > 0) sql += ' WHERE ' + conditions.join(' AND ');
     sql += ' ORDER BY p.created_at DESC';
     const [rows] = await pool.query(sql, params);
     return res.json({ success: true, data: rows });
@@ -198,6 +207,23 @@ router.delete('/projects/:id', requireRoles('hub_manager', 'senior_manager', 'ad
 router.get('/scopes', async (req, res, next) => {
   try {
     const { projectId, status } = req.query;
+    const conditions = [];
+    const params = [];
+
+    // hub_manager only sees scopes in their hub
+    if (req.user.role === 'hub_manager' && req.user.hubId) {
+      conditions.push('s.hub_id = ?');
+      params.push(req.user.hubId);
+    }
+    if (projectId) {
+      conditions.push('s.project_id = ?');
+      params.push(projectId);
+    }
+    if (status) {
+      conditions.push('s.status = ?');
+      params.push(status);
+    }
+
     let sql = `
       SELECT s.id, s.project_id AS projectId, s.hub_id AS hubId, s.branch_id AS branchId,
              s.line_id AS lineId, s.transformer_id AS transformerId,
@@ -220,19 +246,7 @@ router.get('/scopes', async (req, res, next) => {
       LEFT JOIN transformers t ON s.transformer_id = t.id
       LEFT JOIN users u ON s.created_by = u.id
     `;
-    const params = [];
-    const conditions = [];
-    if (projectId) {
-      conditions.push('s.project_id = ?');
-      params.push(projectId);
-    }
-    if (status) {
-      conditions.push('s.status = ?');
-      params.push(status);
-    }
-    if (conditions.length > 0) {
-      sql += ' WHERE ' + conditions.join(' AND ');
-    }
+    if (conditions.length > 0) sql += ' WHERE ' + conditions.join(' AND ');
     sql += ' ORDER BY s.created_at DESC';
     const [rows] = await pool.query(sql, params);
     return res.json({ success: true, data: rows });
@@ -743,6 +757,18 @@ router.delete('/funds/:id', requireRoles('hub_manager', 'admin'), async (req, re
 router.get('/branches', async (req, res, next) => {
   try {
     const { hubId } = req.query;
+    const conditions = [];
+    const params = [];
+
+    // hub_manager only sees their own hub's branches
+    if (req.user.role === 'hub_manager' && req.user.hubId) {
+      conditions.push('b.hub_id = ?');
+      params.push(req.user.hubId);
+    } else if (hubId) {
+      conditions.push('b.hub_id = ?');
+      params.push(hubId);
+    }
+
     let sql = `
       SELECT b.id, b.name, b.hub_id AS hubId, b.length_km AS lengthKm,
              b.conductor_type AS conductorType, b.status,
@@ -755,11 +781,7 @@ router.get('/branches', async (req, res, next) => {
       FROM branches b
       LEFT JOIN hubs h ON b.hub_id = h.id
     `;
-    const params = [];
-    if (hubId) {
-      sql += ' WHERE b.hub_id = ?';
-      params.push(hubId);
-    }
+    if (conditions.length > 0) sql += ' WHERE ' + conditions.join(' AND ');
     sql += ' ORDER BY b.name';
     const [rows] = await pool.query(sql, params);
     return res.json({ success: true, data: rows });
